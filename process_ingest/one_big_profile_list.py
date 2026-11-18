@@ -16,6 +16,18 @@ def clean_pit_id(val: str) -> str:
     return s
 
 
+def samples_to_derivatives(fname: str) -> str:
+    """
+    Points an SMP filename at the processed '_derivatives.csv' export instead
+    of the raw '_samples.csv' export. Filenames that already end in
+    '_derivatives.csv' (or anything else) are returned unchanged.
+    """
+    fname = str(fname).strip()
+    if fname.lower().endswith("_samples.csv"):
+        return fname[: -len("_samples.csv")] + "_derivatives.csv"
+    return fname
+
+
 def build_profile_summary(
     smp_file: str, scope_file: str, output_file: str = "all_profiles.csv"
 ):
@@ -45,8 +57,9 @@ def build_profile_summary(
     ram_base_dir = Path("data/pen_profiles/ram_files")
 
     # Combine directory paths with filenames
+    # SMP analysis uses the '_derivatives.csv' exports, not the raw '_samples.csv'
     smp_valid["profile_path"] = smp_valid[smp_col_1].apply(
-        lambda f: str(smp_base_dir / str(f))
+        lambda f: str(smp_base_dir / samples_to_derivatives(f))
     )
     scope_valid["profile_path"] = scope_valid[scope_col_1].apply(
         lambda f: str(scope_base_dir / str(f))
