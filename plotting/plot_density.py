@@ -21,7 +21,16 @@ scope_smp['density_kgm3'] = scope_smp['density_kgm3'].replace(['#DIV/0!', '#VALU
 
 
 if __name__ == '__main__':
-    three_panel_force(ram_smp, 'smp_mean_N', 'density_kgm3', model='log')
-    three_panel_force(ram_scope, 'ram_mean_N', 'density_kgm3', model='log')
-    three_panel_force(ram_scope, 'scope_mean_N', 'density_kgm3', model='log')
+    three_panel_force(ram_smp, 'smp_mean_N', 'density_kgm3',
+                      figtitle='smp_density',
+                      log_axis=True,
+                      model='log')
+    three_panel_force(ram_scope, 'ram_mean_N', 'density_kgm3',
+                      figtitle='ram_density',
+                      log_axis=True,
+                      model='log')
+    three_panel_force(ram_scope, 'scope_mean_N', 'density_kgm3',
+                      figtitle='scope_density',
+                      log_axis=True,
+                      model='log')
     pass

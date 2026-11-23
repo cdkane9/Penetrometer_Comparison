@@ -86,6 +86,25 @@ def reg_line(x, y, intercept=False, model='linear'):
         b = reg.intercept_
         return domain, m, b, r
 
+def add_pit_hover(sc, sub_df):
+    '''
+    Attach a hover tooltip to a scatter plot that shows the pit_id of the hovered marker
+    :param sc: PathCollection returned by ax.scatter
+    :param sub_df: the dataframe that was plotted in sc (same row order)
+    :return: cursor (keep a reference so it isn't garbage collected)
+    '''
+    cursor = mplcursors.cursor(sc, hover=True)
+
+    @cursor.connect("add")
+    def on_add(sel):
+        pit_id = sub_df['pit_id'].iloc[sel.index]
+        sel.annotation.set_text(f"pit_id: {pit_id}")
+        sel.annotation.get_bbox_patch().set(fc="white", alpha=0.9, edgecolor="gray")
+
+    return cursor
+
+
+
 
 def plot_force(df, pen_x, pen_y, shadeby=None, markerby=None, err_bars=None, title=None):
     '''
@@ -162,7 +181,10 @@ def plot_force(df, pen_x, pen_y, shadeby=None, markerby=None, err_bars=None, tit
 
     return fig, ax
 
-def three_panel_force(df, pen_x, pen_y, model='linear'):
+def three_panel_force(df, pen_x, pen_y,
+                      figtitle,
+                      log_axis=False,
+                      model='linear'):
     '''
     plot four panels: PP/DF, equilibrium, kinetic, and melt forms
     :param df:
@@ -183,8 +205,9 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
 
     fig, axes = plt.subplots(nrows=2, ncols=2, figsize=(9, 9))
     ax1, ax2, ax3, ax4 = axes.flat
+    cursors = []
     # added functionality for determining pit_id of certain points
-    '''
+
     ax1.set_title('PP/DF')
     ax1.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.5)
     ax1.set_xlabel(axis_labels[pen_x])
@@ -201,14 +224,15 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
         # Extract pit_id matching the hovered scatter point's index
         pit_id = ns_df['pit_id'].iloc[sel.index]
         sel.annotation.set_text(f"pit_id: {pit_id}")
-        sel.annotation.get_bbox_patch().set(fc="white", alpha=0.9, edgecolor="gray")'''
+        sel.annotation.get_bbox_patch().set(fc="white", alpha=0.9, edgecolor="gray")
 
     ax1.set_title('PP/DF')
     ax1_domain, ax1_m, ax1_b, ax1_r = reg_line(ns_df[pen_x], ns_df[pen_y], model=model)
     ax1.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.5)
     ax1.set_xlabel(axis_labels[pen_x])
     ax1.set_ylabel(axis_labels[pen_y])
-    ax1.scatter(ns_df[pen_x], ns_df[pen_y], s=15, alpha=1)
+    sc1 = ax1.scatter(ns_df[pen_x], ns_df[pen_y], s=15, alpha=0.5)
+    cursors.append(add_pit_hover(sc1, ns_df))
     if model == 'linear':
         ax1.plot(ax1_domain, ax1_m * ax1_domain + ax1_b,
                  color='red',
@@ -229,7 +253,8 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
     ax2.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.5)
     ax2.set_xlabel(axis_labels[pen_x])
     ax2.set_ylabel(axis_labels[pen_y])
-    ax2.scatter(eq_df[pen_x], eq_df[pen_y], s=15, alpha=1)
+    sc2 = ax2.scatter(eq_df[pen_x], eq_df[pen_y], s=15, alpha=0.5)
+    cursors.append(add_pit_hover(sc2, eq_df))
     if model == 'linear':
         ax2.plot(ax2_domain, ax2_m * ax2_domain + ax2_b,
                  color='red',
@@ -250,7 +275,8 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
     ax3.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.5)
     ax3.set_xlabel(axis_labels[pen_x])
     ax3.set_ylabel(axis_labels[pen_y])
-    ax3.scatter(kn_df[pen_x], kn_df[pen_y], s=15, alpha=1)
+    sc3 = ax3.scatter(kn_df[pen_x], kn_df[pen_y], s=15, alpha=0.5)
+    cursors.append(add_pit_hover(sc3, kn_df))
     if model == 'linear':
         ax3.plot(ax3_domain, ax3_m * ax3_domain + ax3_b,
                  color='red',
@@ -271,7 +297,8 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
     ax4.grid(True, linestyle='--', linewidth=0.5, color='gray', alpha=0.5)
     ax4.set_xlabel(axis_labels[pen_x])
     ax4.set_ylabel(axis_labels[pen_y])
-    ax4.scatter(mf_df[pen_x], mf_df[pen_y], s=15, alpha=1)
+    sc4 = ax4.scatter(mf_df[pen_x], mf_df[pen_y], s=15, alpha=0.5)
+    cursors.append(add_pit_hover(sc4, mf_df))
     if model == 'linear':
         ax4.plot(ax4_domain, ax4_m * ax4_domain + ax4_b,
                  color='red',
@@ -286,17 +313,27 @@ def three_panel_force(df, pen_x, pen_y, model='linear'):
                  label=f'y = {ax4_m:.2f}ln(x) + {ax4_b:.2f}, RMSE = {ax4_rmse:.2f}')
     ax4.legend()
 
+    if log_axis:
+        ax1.set_xscale('log')
+        ax2.set_xscale('log')
+        ax3.set_xscale('log')
+        ax4.set_xscale('log')
 
     fig.suptitle(f'{pen_x} vs. {pen_y}')
     plt.tight_layout()
+    fig.savefig(f'{project_dir}/figures/{figtitle}_{pen_x}_{pen_y}.png', dpi=300, bbox_inches='tight')
     plt.show()
 
     return
 
 if __name__ == '__main__':
-    three_panel_force(scope_smp, 'smp_mean_N', 'scope_mean_N')
-    three_panel_force(ram_smp, 'smp_mean_N', 'ram_mean_N')
-    three_panel_force(ram_scope, 'ram_mean_N', 'scope_mean_N')
+    three_panel_force(scope_smp, 'smp_mean_N', 'scope_mean_N', figtitle='scope_smp')
+    three_panel_force(ram_smp, 'smp_mean_N', 'ram_mean_N', figtitle='ram_smp')
+    three_panel_force(ram_scope, 'ram_mean_N', 'scope_mean_N', figtitle='ram_scope')
+
+    #plot_force(scope_smp, 'smp_mean_N', 'scope_mean_N', title='SMP vs. Scope')
+    #plot_force(ram_smp, 'smp_mean_N', 'ram_mean_N', title='SMP vs. Ram')
+    #plot_force(ram_scope, 'ram_mean_N', 'scope_mean_N', title='Ram vs. Scope')
 
     #plot_force(ram_smp, 'smp_mean_N', 'ram_mean_N', markerby='type', title='SMP vs. Ram')
     #plot_force(ram_scope, 'ram_mean_N', 'scope_mean_N', markerby='type', title='Ram vs. Scope')
