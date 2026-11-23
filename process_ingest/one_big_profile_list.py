@@ -13,7 +13,7 @@ def clean_pit_id(val: str) -> str:
     s = re.sub(
         r"([._]smp|[._]scope)?(\.csv)?$", "", s, flags=re.IGNORECASE
     )
-    return s
+    return s.strip()  # the suffix can leave a trailing space behind
 
 
 def samples_to_derivatives(fname: str) -> str:

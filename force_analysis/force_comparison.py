@@ -53,7 +53,7 @@ RAM_SCOPE_EXCLUDE = {
     'BOG_20250107': [(1, 14), (14, 22)],
     'CCY_20250206': [(0, 0.5), (1, 9)],
     'BDG_20260324': [(153, 155)],
-    #'BOG_20250205':
+    'BOG_20250205': []
 }
 
 
@@ -95,6 +95,14 @@ def get_ids(a_list):
     pattern = r'^.*?\d{8}(?:_TS_\d+)?'
     return [re.match(pattern, f).group(0) for f in a_list if re.match(pattern, f)]
 
+def clean_pit_id(val: str) -> str:
+    """Extracts base SITE_YYYYMMDD by stripping scope/smp suffixes and extensions."""
+    s = str(val).strip()
+    s = re.sub(
+        r"([._]smp|[._]scope)?(\.csv)?$", "", s, flags=re.IGNORECASE
+    )
+    return s.strip()  # the suffix can leave a trailing space behind
+
 # directory for smp, scope, and ram profiles, stratigraphy profiles
 consensus_dir = os.path.join(script_dir, 'data', 'consensus')
 
@@ -113,7 +121,7 @@ strat_dir = os.path.join(script_dir, 'data', 'pit_matrix')
 strat_files = [i for i in os.listdir(strat_dir) if i.endswith('_strat.csv')]
 strat_ids = get_ids(strat_files)
 
-def get_hardness(pen_df:pd.DataFrame, top:pd.Series, bot:pd.Series):
+def get_hardness(pen_df:pd.DataFrame, top:pd.Series, bot:pd.Series, col:str='force'):
     '''
     Function to calculate force across stratigraphic layers
     :param pen_df: data from penetrometer with columns ['depth', 'force']
@@ -136,7 +144,7 @@ def get_hardness(pen_df:pd.DataFrame, top:pd.Series, bot:pd.Series):
     for t_depth, b_depth in zip(t_depths, b_depths):
         # Compare penetrometer depth Series against scalar floats
         mask = (pen_df['depth'] >= t_depth) & (pen_df['depth'] <= b_depth)
-        layer_force = pen_df.loc[mask, 'force']
+        layer_force = pen_df.loc[mask, col].replace([np.inf, -np.inf], np.nan).dropna()
 
         if layer_force.empty:
             means.append(np.nan)
@@ -210,6 +218,7 @@ def ram_smp() -> pd.DataFrame:
 
 
     for site_date in common_ids:
+        print(site_date)
         ram_path = os.path.join(ram_dir, site_date + '_sram.csv')
         smp_path = os.path.join(smp_dir, site_date + '_match_smp.csv')
         strat_path = os.path.join(strat_dir, site_date + '_strat.csv')
@@ -252,6 +261,7 @@ def ram_smp() -> pd.DataFrame:
 
         ram_mean, ram_max, ram_min = get_hardness(ram_df, top_mm, bot_mm)
         smp_mean, smp_max, smp_min = get_hardness(smp_df, top_mm, bot_mm)
+        E_mean, E_max, E_min = get_hardness(smp_df, top_mm, bot_mm, col='E')
 
         # Assign identifiers and calculated stats directly to strat_df
         strat_df.insert(0, 'pit_id', site_date)
@@ -263,6 +273,10 @@ def ram_smp() -> pd.DataFrame:
         strat_df['smp_mean_N'] = smp_mean
         strat_df['smp_min_N'] = smp_min
         strat_df['smp_max_N'] = smp_max
+
+        strat_df['smp_E_mean_MPa'] = E_mean
+        strat_df['smp_E_min_MPa'] = E_min
+        strat_df['smp_E_max_MPa'] = E_max
 
         # Collect the populated DataFrame
         all_pit_dfs.append(strat_df)
@@ -315,6 +329,7 @@ def ram_scope() -> pd.DataFrame:
         ram_mean, ram_max, ram_min = get_hardness(ram_matched, top_mm, bot_mm)
         scope_mean, scope_max, scope_min = get_hardness(scope_trimmed, top_mm, bot_mm)
 
+
         # add calculated stats to the stratigraphy df
         strat_df.insert(0, 'pit_id', site_date)
 
@@ -362,6 +377,7 @@ def smp_scope() -> pd.DataFrame:
 
         scope_mean, scope_max, scope_min = get_hardness(scope_matched, top_mm, bot_mm)
         smp_mean, smp_max, smp_min = get_hardness(smp_trimmed, top_mm, bot_mm)
+        E_mean, E_max, E_min = get_hardness(smp_trimmed, top_mm, bot_mm, col='E')
 
         # add calculated stats to stratigraphy df
         strat_df.insert(0, 'pit_id', site_date)
@@ -373,6 +389,10 @@ def smp_scope() -> pd.DataFrame:
         strat_df['scope_mean_N'] = scope_mean
         strat_df['scope_min_N'] = scope_min
         strat_df['scope_max_N'] = scope_max
+
+        strat_df['smp_E_mean_MPa'] = E_mean
+        strat_df['smp_E_min_MPa'] = E_min
+        strat_df['smp_E_max_MPa'] = E_max
 
         all_pit_dfs.append(strat_df)
     master_df = pd.concat(all_pit_dfs, ignore_index=True)
@@ -390,6 +410,6 @@ def get_smp_scope(refresh: bool=False) -> pd.DataFrame:
 
 if __name__ == '__main__':
     smp_ram = get_ram_smp(refresh=True)
-    scope_ram = get_ram_scope(refresh=True)
+    #scope_ram = get_ram_scope(refresh=True)
     scope_smp = get_smp_scope(refresh=True)
     pass
