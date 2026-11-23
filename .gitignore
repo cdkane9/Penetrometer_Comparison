@@ -28,5 +28,6 @@ data/
 # data/raw/*
 # !data/raw/.gitkeep
 force_analysis/DTW/hh_test.py
+figures/
 
 # Scripts for testing
