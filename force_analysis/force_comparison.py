@@ -8,8 +8,53 @@ from pathlib import Path
 import os
 import re
 from DTW.profile_matching import *
-from matplotlib import pyplot as plt
 
+project_dir = Path(__file__).resolve().parent.parent
+cache_dir = project_dir / 'data' / 'cache'
+
+
+# layers where DTW didn't line up profiles well enough
+
+SMP_SCOPE_EXCLUDE = {
+    'FREM_20260226': [(0, 1)],
+    #'BOG_20250219': [],
+    'BOG_20250326': [(0, 209)],
+    #'BOG_20250305': [],
+    #'BOG_20260205': [],
+    'UM_20260113': [(0, 44)],
+    'BDG_20260324': [( 0, 80)],
+    'MCSSS_20260315': [(0, 82)],
+    #'AVYAL_20260326': [],
+    #'JPLMet_20250407_TS_1045': []
+}
+
+
+SMP_RAM_EXCLUDE = {
+    #'BDG_20250107': [],
+    'BDG_20260227': [(4, 12)],
+    'BOG_20250326': [(0, 209)],
+    'FREM_20260226': [(33.5, 47)],
+    'BOG_20250205': [(90.5, 90)],
+    'AVYAL_20260210': [(95, 101)],
+    'AVYAL_20260310': [(104, 113)],
+    'BDG_20260324': [(0, 180)],
+    'BDG_20250107': [(1, 13)]
+
+}
+
+RAM_SCOPE_EXCLUDE = {
+    'SLMet_20250226': [(0, 1)],
+    'JPLMet_20250225': [(0, 1)],
+    'CLPX_FAD16_20250213': [(0, 112)],
+    'FST_20250227': [(106, 125)],
+    'BDG_20260227': [(192, 201), (201, 204)],
+    'FREM_20260226': [(109, 116)],
+    'BOG_20241217': [(53, 61)],
+    'BOG_20250107': [(1, 14), (14, 22)],
+    'CCY_20250206': [(0, 0.5), (1, 9)],
+    'BDG_20260324': [(153, 155)],
+    #'BOG_20250205':
+}
 
 
 script_dir = Path(__file__).resolve().parent.parent
@@ -99,12 +144,60 @@ def get_hardness(pen_df:pd.DataFrame, top:pd.Series, bot:pd.Series):
             mins.append(np.nan)
 
         else:
-            means.append(np.nanmean(layer_force))
+            means.append(np.nanmedian(layer_force))
             maxs.append(np.nanmax(layer_force))
             mins.append(np.nanmin(layer_force))
 
 
     return means, maxs, mins
+
+def drop_excluded_layers(df: pd.DataFrame, exclude: dict, how: str = 'center',
+                         coords: str = 'depth', name: str = '') -> pd.DataFrame:
+    '''
+    Remove layers that fall in the excluded ranges for each pit
+    :param df: master df with 'pit_id', 'top_cm', 'bottom_cm' (layers ordered top to bottom)
+    :param exclude: dict {pit_id: [(start, end), ...]}
+    :param how: 'center' drops layers whose midpoint is inside the range,
+                'overlap' drops any layer that touches the range
+    :param coords: 'depth' if ranges are cm below the snow surface,
+                   'height' if they use the strat file's top_cm/bottom_cm values
+    :param name: label for the printed summary
+    :return: filtered df
+    '''
+    df = df.copy()
+
+    # snow surface of each pit = top_cm of its first layer
+    surface = df.groupby('pit_id')['top_cm'].transform('first')
+
+    if coords == 'depth':
+        top = surface - df['top_cm']
+        bot = surface - df['bottom_cm']
+    else:
+        top, bot = df['top_cm'], df['bottom_cm']
+
+    edge_lo = np.minimum(top, bot)
+    edge_hi = np.maximum(top, bot)
+    mid = (top + bot) / 2
+
+    present = set(df['pit_id'])
+    drop = pd.Series(False, index=df.index)
+
+    for pit, ranges in exclude.items():
+        if pit not in present:
+            print(f'{name}: {pit} not in data (check the id)')
+            continue
+
+        rows = df['pit_id'] == pit
+        for a, b in ranges:
+            lo, hi = sorted((a, b))
+            if how == 'center':
+                hit = (mid >= lo) & (mid <= hi)
+            else:
+                hit = (edge_lo < hi) & (edge_hi > lo)
+            drop |= rows & hit
+
+    print(f'{name}: dropping {drop.sum()} of {len(df)} layers')
+    return df[~drop].reset_index(drop=True)
 
 def ram_smp() -> pd.DataFrame:
     '''
@@ -112,6 +205,7 @@ def ram_smp() -> pd.DataFrame:
     :return: DF with stratigraphic parameters, max, min, mean force from each instrument
     '''
     common_ids = list(set(ram_ids).intersection(smp_ids, strat_ids))
+    common_ids = [i for i in common_ids if i not in RAM_SCOPE_EXCLUDE]
     all_pit_dfs = []
 
 
@@ -173,11 +267,13 @@ def ram_smp() -> pd.DataFrame:
         # Collect the populated DataFrame
         all_pit_dfs.append(strat_df)
     master_df = pd.concat(all_pit_dfs, ignore_index=True)
+    master_df = drop_excluded_layers(master_df, SMP_RAM_EXCLUDE, name='ram_smp')
 
     return master_df
 
 def ram_scope() -> pd.DataFrame:
     common_ids = list(set(ram_ids).intersection(scope_ids, strat_ids))
+    common_ids = [i for i in common_ids if i not in RAM_SCOPE_EXCLUDE]
     all_pit_dfs = []
     skipped_profiles = []
 
@@ -233,10 +329,12 @@ def ram_scope() -> pd.DataFrame:
         all_pit_dfs.append(strat_df)
 
     master_df = pd.concat(all_pit_dfs, ignore_index=True)
+    master_df = drop_excluded_layers(master_df, RAM_SCOPE_EXCLUDE, name='ram_scope')
     return master_df
 
 def smp_scope() -> pd.DataFrame:
     common_ids = list(set(smp_ids).intersection(scope_ids, strat_ids))
+    common_ids = [i for i in common_ids if i not in SMP_SCOPE_EXCLUDE]
     all_pit_dfs = []
 
     for site_date in common_ids:
@@ -278,6 +376,7 @@ def smp_scope() -> pd.DataFrame:
 
         all_pit_dfs.append(strat_df)
     master_df = pd.concat(all_pit_dfs, ignore_index=True)
+    master_df = drop_excluded_layers(master_df, SMP_SCOPE_EXCLUDE, name='smp_scope')
     return master_df
 
 def get_ram_smp(refresh: bool=False) -> pd.DataFrame:
