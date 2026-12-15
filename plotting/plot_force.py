@@ -24,7 +24,8 @@ axis_labels = {
     'type': 'Grain Type',
     'density_kgm3': 'Density [kg/m3]',
     'ram_max_N': 'Max Ram Resistance [N]',
-    'scope_max_N': 'Max Scope Force [N]'
+    'scope_max_N': 'Max Scope Force [N]',
+    'smp_E_mean_MPa': 'SMP Elasticity [MPa]'
 }
 
 grain_type = {
@@ -330,6 +331,9 @@ if __name__ == '__main__':
     three_panel_force(scope_smp, 'smp_mean_N', 'scope_mean_N', figtitle='scope_smp')
     three_panel_force(ram_smp, 'smp_mean_N', 'ram_mean_N', figtitle='ram_smp')
     three_panel_force(ram_scope, 'ram_mean_N', 'scope_mean_N', figtitle='ram_scope')
+
+
+
 
     #plot_force(scope_smp, 'smp_mean_N', 'scope_mean_N', title='SMP vs. Scope')
     #plot_force(ram_smp, 'smp_mean_N', 'ram_mean_N', title='SMP vs. Ram')

@@ -375,9 +375,11 @@ def smp_scope() -> pd.DataFrame:
         top_mm = strat_df['top_cm'] * 10
         bot_mm = strat_df['bottom_cm'] * 10
 
+        print(smp_path)
+
         scope_mean, scope_max, scope_min = get_hardness(scope_matched, top_mm, bot_mm)
-        smp_mean, smp_max, smp_min = get_hardness(smp_trimmed, top_mm, bot_mm)
-        E_mean, E_max, E_min = get_hardness(smp_trimmed, top_mm, bot_mm, col='E')
+        smp_mean, smp_max, smp_min = get_hardness(smp_df, top_mm, bot_mm)
+        E_mean, E_max, E_min = get_hardness(smp_df, top_mm, bot_mm, col='E')
 
         # add calculated stats to stratigraphy df
         strat_df.insert(0, 'pit_id', site_date)
